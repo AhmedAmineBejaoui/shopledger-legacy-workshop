@@ -1,4 +1,5 @@
 var express = require('express');
+var crypto = require('node:crypto');
 var config = require('../config');
 var store = require('../lib/store');
 var reports = require('../lib/reports');
@@ -58,9 +59,30 @@ router.post('/pricing/preview', function (req, res) {
   });
 });
 
+function digest(value) {
+  return crypto.createHash('sha256').update(value, 'utf8').digest();
+}
+
 router.get('/admin/export', function (req, res) {
-  if (req.query.key != config.adminKey) return res.sendStatus(403);
-  res.json(store.read());
+  res.set('Cache-Control', 'no-store');
+
+  // Never accept a credential in a URL or fall back to a source-code default.
+  if (req.query && Object.prototype.hasOwnProperty.call(req.query, 'key')) {
+    return res.status(400).json({ error: 'Use the Authorization header instead of query credentials' });
+  }
+
+  var configured = config.adminKey;
+  if (typeof configured !== 'string' || !configured.trim() || /\s/.test(configured)) {
+    return res.status(503).json({ error: 'Administrative export is not configured' });
+  }
+
+  var authorization = req.get('Authorization');
+  var match = typeof authorization === 'string' && /^Bearer ([^\s]+)$/i.exec(authorization);
+  if (!match || !crypto.timingSafeEqual(digest(match[1]), digest(configured))) {
+    return res.sendStatus(403);
+  }
+
+  return res.json(store.read());
 });
 
 module.exports = router;
