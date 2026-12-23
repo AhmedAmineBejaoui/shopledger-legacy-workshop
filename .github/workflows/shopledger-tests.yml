@@ -1,0 +1,29 @@
+name: ShopLedger regression checks
+on:
+  push:
+    branches: [main, 'dadou-security/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /config.js
+            /lib/
+            /routes/
+            /test/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run dependency-free tests with synthetic data
+        run: |
+          test ! -e data/db.json
+          node --test test/*.test.js
